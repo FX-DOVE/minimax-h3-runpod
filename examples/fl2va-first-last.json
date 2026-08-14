@@ -1,0 +1,14 @@
+{
+  "input": {
+    "task": "fl2va",
+    "prompt": "A seamless cinematic transition from sunrise to a star-filled night, with evolving natural ambience",
+    "duration_seconds": 8.7,
+    "aspect_ratio": "auto",
+    "seed": 42,
+    "first_frame_url": "https://example.com/sunrise.png",
+    "last_frame_url": "https://example.com/night.png",
+    "num_inference_steps": 50,
+    "flow_shift": 12.0,
+    "audio_flow_shift": 3.0
+  }
+}

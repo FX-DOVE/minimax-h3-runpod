@@ -1,0 +1,12 @@
+{
+  "input": {
+    "task": "t2va",
+    "prompt": "A cinematic aerial shot of ocean waves at golden hour, with natural ambient audio",
+    "duration_seconds": 8.7,
+    "aspect_ratio": "16:9",
+    "seed": 42,
+    "num_inference_steps": 50,
+    "flow_shift": 12.0,
+    "audio_flow_shift": 3.0
+  }
+}

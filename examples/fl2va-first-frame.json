@@ -1,0 +1,13 @@
+{
+  "input": {
+    "task": "fl2va",
+    "prompt": "The camera slowly pushes forward as clouds drift across the mountain, with wind and birds in the native audio",
+    "duration_seconds": 8.7,
+    "aspect_ratio": "auto",
+    "seed": 42,
+    "first_frame_url": "https://example.com/first-frame.png",
+    "num_inference_steps": 50,
+    "flow_shift": 12.0,
+    "audio_flow_shift": 3.0
+  }
+}
