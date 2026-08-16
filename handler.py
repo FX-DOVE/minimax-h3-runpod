@@ -23,26 +23,50 @@ from src.vllm_client import VLLMClient, VLLMGenerationFailed
 settings = get_settings()
 vllm = VLLMClient(settings)
 storage = R2Storage(settings)
-_vllm_process = None
+_vllm_process: subprocess.Popen | None = None
+_current_task: str | None = None
 
 
-def ensure_vllm_running() -> bool:
-    global _vllm_process
+def ensure_vllm_running(task: str = "fl2va") -> bool:
+    global _vllm_process, _current_task
+    task_normalized = task.lower().strip()
     health_url = f"{settings.vllm_base_url}/health"
-    try:
-        r = httpx.get(health_url, timeout=3.0)
-        if r.status_code == 200:
-            return True
-    except Exception:
-        pass
 
-    print("[handler] vLLM is not running yet. Preparing models and launching vLLM-Omni...", flush=True)
+    # If already running with the requested task and healthy, continue serving
+    if _current_task == task_normalized and _vllm_process is not None and _vllm_process.poll() is None:
+        try:
+            r = httpx.get(health_url, timeout=3.0)
+            if r.status_code == 200:
+                return True
+        except Exception:
+            pass
+
+    # If another task is running or process is dead, terminate it
+    if _vllm_process is not None:
+        print(f"[handler] Switching task from '{_current_task}' to '{task_normalized}' (or restarting unhealthy vLLM)...", flush=True)
+        try:
+            _vllm_process.terminate()
+            _vllm_process.wait(timeout=15)
+        except Exception:
+            try:
+                _vllm_process.kill()
+                _vllm_process.wait(timeout=5)
+            except Exception:
+                pass
+        _vllm_process = None
+        _current_task = None
+        time.sleep(2)
+
+    task_dir_name = "T2VA" if task_normalized == "t2va" else "FL2VA"
+    model_root = os.getenv("MODEL_ROOT", "/runpod-volume/models/MiniMax-H3")
+    model_dir = os.path.join(model_root, task_dir_name)
+
+    print(f"[handler] Preparing model and launching vLLM-Omni for task '{task_normalized}' ({model_dir})...", flush=True)
     prep_script = Path("/app/scripts/prepare_models.sh")
     if prep_script.is_file():
-        print("[handler] Running prepare_models.sh to ensure model is cached...", flush=True)
-        subprocess.run(["bash", str(prep_script)], check=True)
+        print(f"[handler] Running prepare_models.sh for {model_dir}...", flush=True)
+        subprocess.run(["bash", str(prep_script), model_dir], check=True)
 
-    model_dir = os.getenv("MODEL_DIR", "/runpod-volume/models/MiniMax-H3/FL2VA")
     vllm_host = os.getenv("VLLM_HOST", "127.0.0.1")
     vllm_port = os.getenv("VLLM_PORT", "8091")
     diff_attn = os.getenv("DIFFUSION_ATTENTION_BACKEND", "FLASH_ATTN")
@@ -53,7 +77,7 @@ def ensure_vllm_running() -> bool:
         "--host", vllm_host,
         "--port", vllm_port,
         "--trust-remote-code",
-        "--task-type", "fl2va",
+        "--task-type", task_normalized,
         "--num-gpus", "1",
         "--tensor-parallel-size", "1",
         "--text-encoder-tp-size", "1",
@@ -65,7 +89,7 @@ def ensure_vllm_running() -> bool:
         "--enable-cpu-offload",
         "--diffusion-attention-backend", diff_attn
     ]
-    print(f"[handler] Spawning vLLM: {' '.join(cmd)}", flush=True)
+    print(f"[handler] Spawning vLLM ({task_normalized}): {' '.join(cmd)}", flush=True)
     log_path = Path("/tmp/vllm.log")
     vllm_log_file = open(log_path, "w", buffering=1, encoding="utf-8")
     _vllm_process = subprocess.Popen(
@@ -73,13 +97,14 @@ def ensure_vllm_running() -> bool:
         stdout=vllm_log_file,
         stderr=subprocess.STDOUT
     )
+    _current_task = task_normalized
 
-    deadline = time.time() + 1800
+    deadline = time.time() + float(os.getenv("VLLM_STARTUP_TIMEOUT", "1800"))
     while time.time() < deadline:
         try:
             r = httpx.get(health_url, timeout=3.0)
             if r.status_code == 200:
-                print("[handler] vLLM is now healthy and ready to serve requests!", flush=True)
+                print(f"[handler] vLLM ({task_normalized}) is now healthy and ready to serve requests!", flush=True)
                 return True
         except Exception:
             pass
@@ -92,13 +117,21 @@ def ensure_vllm_running() -> bool:
                     log_tail = "\n".join(lines[-40:])
                 except Exception:
                     pass
+            _current_task = None
             raise RuntimeError(f"vLLM exited with code {_vllm_process.returncode}:\n{log_tail}")
         time.sleep(3)
-    raise TimeoutError("vLLM failed to become ready within timeout")
+    _current_task = None
+    raise TimeoutError(f"vLLM ({task_normalized}) failed to become ready within timeout")
 
 
 
-def process_job(job: dict, *, generator=vllm, object_storage=storage) -> dict:
+def process_job(
+    job: dict,
+    *,
+    generator=vllm,
+    object_storage=storage,
+    ensure_running: bool = True
+) -> dict:
     try:
         request = GenerationInput.model_validate(job.get("input", {}))
     except (AttributeError, ValidationError) as exc:
@@ -109,13 +142,14 @@ def process_job(job: dict, *, generator=vllm, object_storage=storage) -> dict:
         return {"error": "invalid_input", "details": details}
 
     job_id = str(job.get("id") or "job")
-    print(f"[handler] Processing job {job_id}...", flush=True)
+    print(f"[handler] Processing job {job_id} (task: {request.task})...", flush=True)
 
-    try:
-        ensure_vllm_running()
-    except Exception as exc:
-        print(f"[handler] Failed to ensure vLLM: {exc}", flush=True)
-        return {"error": "vllm_init_failed", "message": str(exc)}
+    if ensure_running and generator is vllm:
+        try:
+            ensure_vllm_running(request.task)
+        except Exception as exc:
+            print(f"[handler] Failed to ensure vLLM ({request.task}): {exc}", flush=True)
+            return {"error": "vllm_init_failed", "message": str(exc)}
 
     work_dir = None
     try:
@@ -148,7 +182,8 @@ def process_job(job: dict, *, generator=vllm, object_storage=storage) -> dict:
         ).model_dump()
     except (UnsafeMediaURL, ValueError):
         return {"error": "invalid_media", "message": "A frame image was invalid or unsafe"}
-    except VLLMGenerationFailed:
+    except VLLMGenerationFailed as exc:
+        print(f"[handler] VLLM generation failed: {exc}", flush=True)
         return {"error": "generation_failed", "message": "MiniMax H3 video generation failed"}
     except httpx.HTTPError:
         return {"error": "upstream_failed", "message": "A frame image request failed"}
@@ -156,7 +191,7 @@ def process_job(job: dict, *, generator=vllm, object_storage=storage) -> dict:
         return {"error": "storage_failed", "message": "The generated video could not be stored"}
     except Exception as exc:
         print(f"[handler] Unexpected error: {exc}", flush=True)
-        return {"error": "internal_error", "message": str(exc)}
+        return {"error": "internal_error", "message": "An unexpected internal error occurred"}
     finally:
         if work_dir is not None:
             shutil.rmtree(work_dir, ignore_errors=True)
