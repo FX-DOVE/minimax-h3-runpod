@@ -21,8 +21,21 @@ Updated: 2026-08-14
   - `health`: `https://api.runpod.ai/v2/bmbd68mzvu49er/health`
 - **Environment Variables**:
   - `VLLM_BASE_URL`: `http://127.0.0.1:8091`
+  - `R2_ENDPOINT_URL`: `https://5e3ffff9e6e200b628fd7e28fad77a07.r2.cloudflarestorage.com`
+  - `R2_BUCKET`: `cineforge`
+  - `R2_ACCESS_KEY_ID`: `{{ RUNPOD_SECRET_ltx25_r2_access_key_id }}`
+  - `R2_SECRET_ACCESS_KEY`: `{{ RUNPOD_SECRET_ltx25_r2_secret_access_key }}`
+  - `R2_PRESIGN_TTL_SECONDS`: `86400`
   - `S3_ENDPOINT_URL`: `https://5e3ffff9e6e200b628fd7e28fad77a07.r2.cloudflarestorage.com`
   - `S3_BUCKET`: `cineforge`
+  - `S3_ACCESS_KEY_ID`: `{{ RUNPOD_SECRET_ltx25_r2_access_key_id }}`
+  - `S3_SECRET_ACCESS_KEY`: `{{ RUNPOD_SECRET_ltx25_r2_secret_access_key }}`
+  - `IMAGE_MAX_BYTES`: `20971520`
+  - `IMAGE_MAX_PIXELS`: `40000000`
+  - `IMAGE_MAX_REDIRECTS`: `3`
+  - `IMAGE_TIMEOUT_SECONDS`: `20`
+  - `OUTPUT_MAX_BYTES`: `524288000`
+  - `PROMPT_MAX_CHARS`: `6000`
   - `MODEL_DIR`: `/runpod-volume/models/MiniMax-H3/FL2VA`
   - `MODEL_ROOT`: `/runpod-volume/models/MiniMax-H3`
   - `PREPARE_MODEL`: `auto`
