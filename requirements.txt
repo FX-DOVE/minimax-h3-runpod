@@ -4,3 +4,5 @@ pillow
 pydantic>=2.0
 runpod
 huggingface_hub
+vllm-omni
+

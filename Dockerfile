@@ -17,12 +17,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     VLLM_OMNI_VIDEO_SYNC_TIMEOUT=1800
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl ffmpeg tini python-is-python3 \
+    && apt-get install -y --no-install-recommends curl git ffmpeg tini python-is-python3 \
     && ln -sf /usr/bin/python3 /usr/bin/python || true \
-    && command -v curl \
-    && command -v ffmpeg \
-    && command -v ffprobe \
-    && command -v tini \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR ${APP_HOME}
