@@ -17,7 +17,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     VLLM_OMNI_VIDEO_SYNC_TIMEOUT=1800
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl ffmpeg tini \
+    && apt-get install -y --no-install-recommends curl ffmpeg tini python-is-python3 \
+    && ln -sf /usr/bin/python3 /usr/bin/python || true \
     && command -v curl \
     && command -v ffmpeg \
     && command -v ffprobe \
@@ -28,8 +29,8 @@ WORKDIR ${APP_HOME}
 
 COPY requirements.txt ./requirements.txt
 # The upstream image is PEP 668-managed; install into its existing runtime explicitly.
-RUN python -m pip install --no-cache-dir --break-system-packages -r requirements.txt \
-    && python -m pip check
+RUN python3 -m pip install --no-cache-dir --break-system-packages -r requirements.txt \
+    && python3 -m pip check
 
 COPY entrypoint.sh ./entrypoint.sh
 COPY scripts/prepare_models.sh ./scripts/prepare_models.sh
