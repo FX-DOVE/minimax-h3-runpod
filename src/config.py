@@ -6,20 +6,31 @@ import os
 from urllib.parse import urlparse
 
 
-def _required(name: str) -> str:
-    value = os.getenv(name, "").strip()
-    if not value:
-        raise RuntimeError(f"Missing required environment variable: {name}")
-    return value
+def _first_env(*names: str, default: str = "") -> str:
+    for name in names:
+        val = os.getenv(name, "").strip()
+        if val:
+            return val
+    return default
 
 
-def _positive_int(name: str, default: int) -> int:
+def _required(*names: str) -> str:
+    val = _first_env(*names)
+    if not val:
+        names_str = " / ".join(names)
+        raise RuntimeError(f"Missing required environment variable: {names_str}")
+    return val
+
+
+def _positive_int(names: str | tuple[str, ...], default: int) -> int:
+    name_tuple = (names,) if isinstance(names, str) else names
+    raw = _first_env(*name_tuple, default=str(default))
     try:
-        value = int(os.getenv(name, str(default)))
+        value = int(raw)
     except ValueError as exc:
-        raise RuntimeError(f"{name} must be an integer") from exc
+        raise RuntimeError(f"{name_tuple[0]} must be an integer") from exc
     if value <= 0:
-        raise RuntimeError(f"{name} must be positive")
+        raise RuntimeError(f"{name_tuple[0]} must be positive")
     return value
 
 
@@ -46,21 +57,23 @@ class Settings:
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             raise RuntimeError("VLLM_BASE_URL must be an HTTP(S) URL")
 
-        endpoint = os.getenv("S3_ENDPOINT_URL", "").strip() or None
+        endpoint = _first_env("S3_ENDPOINT_URL", "R2_ENDPOINT_URL") or None
         return cls(
             vllm_base_url=base_url,
             vllm_timeout_seconds=_positive_int("VLLM_TIMEOUT_SECONDS", 1800),
-            max_video_bytes=_positive_int("MAX_VIDEO_BYTES", 1024 * 1024 * 1024),
+            max_video_bytes=_positive_int(("MAX_VIDEO_BYTES", "OUTPUT_MAX_BYTES"), 1024 * 1024 * 1024),
             max_image_bytes=_positive_int("MAX_IMAGE_BYTES", 20 * 1024 * 1024),
             max_image_pixels=_positive_int("MAX_IMAGE_PIXELS", 50_000_000),
             work_dir=os.getenv("WORK_DIR", "/tmp/minimax-h3-jobs"),
             s3_endpoint_url=endpoint,
-            s3_region=os.getenv("S3_REGION", "auto"),
-            s3_bucket=_required("S3_BUCKET"),
-            s3_access_key_id=_required("S3_ACCESS_KEY_ID"),
-            s3_secret_access_key=_required("S3_SECRET_ACCESS_KEY"),
-            s3_key_prefix=os.getenv("S3_KEY_PREFIX", "minimax-h3").strip("/"),
-            presigned_url_ttl_seconds=_positive_int("PRESIGNED_URL_TTL_SECONDS", 86400),
+            s3_region=_first_env("S3_REGION", "R2_REGION", default="auto"),
+            s3_bucket=_required("S3_BUCKET", "R2_BUCKET"),
+            s3_access_key_id=_required("S3_ACCESS_KEY_ID", "R2_ACCESS_KEY_ID"),
+            s3_secret_access_key=_required("S3_SECRET_ACCESS_KEY", "R2_SECRET_ACCESS_KEY"),
+            s3_key_prefix=_first_env("S3_KEY_PREFIX", "R2_KEY_PREFIX", default="minimax-h3").strip("/"),
+            presigned_url_ttl_seconds=_positive_int(
+                ("PRESIGNED_URL_TTL_SECONDS", "R2_PRESIGN_TTL_SECONDS"), 86400
+            ),
         )
 
 
