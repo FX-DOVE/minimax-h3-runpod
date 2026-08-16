@@ -58,15 +58,13 @@ fi
 if [[ -n "${HF_TOKEN:-}" ]]; then
     export HF_TOKEN="${HF_TOKEN}"
 fi
+export HF_HUB_ENABLE_HF_TRANSFER=1
 
-if ! command -v hf >/dev/null 2>&1 && ! command -v huggingface-cli >/dev/null 2>&1; then
-    python -m pip install --no-cache-dir "huggingface_hub[cli]" || true
+if ! command -v huggingface-cli >/dev/null 2>&1; then
+    python3 -m pip install --no-cache-dir --break-system-packages "huggingface_hub[cli]" "hf_transfer" || true
 fi
 
 HF_CMD="huggingface-cli"
-if command -v hf >/dev/null 2>&1; then
-    HF_CMD="hf"
-fi
 
 mkdir -p "${MODEL_ROOT}"
 if ! mkdir "${LOCK_DIR}" 2>/dev/null; then
@@ -86,11 +84,11 @@ trap cleanup EXIT INT TERM
 rm -rf "${stage}"
 mkdir -p "${stage}"
 
-log "downloading only FL2VA files from ${MODEL_ID} into persistent storage"
+log "downloading FL2VA weights using high-speed hf_transfer from ${MODEL_ID}..."
 if [[ -n "${HF_TOKEN:-}" ]]; then
-    "${HF_CMD}" download "${MODEL_ID}" --include 'FL2VA/**' --local-dir "${stage}" --token "${HF_TOKEN}"
+    "${HF_CMD}" download "${MODEL_ID}" --include 'FL2VA/**' --local-dir "${stage}" --max-workers 16 --token "${HF_TOKEN}"
 else
-    "${HF_CMD}" download "${MODEL_ID}" --include 'FL2VA/**' --local-dir "${stage}"
+    "${HF_CMD}" download "${MODEL_ID}" --include 'FL2VA/**' --local-dir "${stage}" --max-workers 16
 fi
 
 candidate="${stage}/FL2VA"

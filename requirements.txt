@@ -3,6 +3,6 @@ httpx
 pillow
 pydantic>=2.0
 runpod
-huggingface_hub
+huggingface_hub[cli]
+hf_transfer
 vllm-omni
-

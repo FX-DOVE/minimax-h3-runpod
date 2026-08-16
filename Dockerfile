@@ -10,6 +10,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     MODEL_ROOT=/runpod-volume/models/MiniMax-H3 \
     MODEL_DIR=/runpod-volume/models/MiniMax-H3/FL2VA \
     MODEL_ID=MiniMaxAI/MiniMax-H3 \
+    HF_HUB_ENABLE_HF_TRANSFER=1 \
     VLLM_HOST=127.0.0.1 \
     VLLM_PORT=8091 \
     VLLM_BASE_URL=http://127.0.0.1:8091 \
