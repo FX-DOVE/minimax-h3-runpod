@@ -102,9 +102,10 @@ def process_job(job: dict, *, generator=vllm, object_storage=storage) -> dict:
         print(f"[handler] Failed to ensure vLLM: {exc}", flush=True)
         return {"error": "vllm_init_failed", "message": str(exc)}
 
-    Path(settings.work_dir).mkdir(parents=True, exist_ok=True)
-    work_dir = Path(tempfile.mkdtemp(prefix="h3-", dir=settings.work_dir))
+    work_dir = None
     try:
+        Path(settings.work_dir).mkdir(parents=True, exist_ok=True)
+        work_dir = Path(tempfile.mkdtemp(prefix="h3-", dir=settings.work_dir))
         first_frame = (
             download_image(request.first_frame_url, work_dir / "first-frame", settings)
             if request.first_frame_url
@@ -142,7 +143,8 @@ def process_job(job: dict, *, generator=vllm, object_storage=storage) -> dict:
         print(f"[handler] Unexpected error: {exc}", flush=True)
         return {"error": "internal_error", "message": str(exc)}
     finally:
-        shutil.rmtree(work_dir, ignore_errors=True)
+        if work_dir is not None:
+            shutil.rmtree(work_dir, ignore_errors=True)
 
 
 def handler(job: dict) -> dict:
@@ -152,3 +154,4 @@ def handler(job: dict) -> dict:
 if __name__ == "__main__":
     print("[handler] Initializing RunPod serverless listener...", flush=True)
     runpod.serverless.start({"handler": handler})
+
