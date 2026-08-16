@@ -31,7 +31,9 @@ jobs:
           push: true
           tags: |
             fxdove/minimax-h3-runpod-worker:latest
+            fxdove/minimax-h3-runpod-worker:v10
             fxdove/minimax-h3-runpod-worker:v9
             fxdove/minimax-h3-runpod-worker:v8
             fxdove/minimax-h3-runpod-worker:${{ github.sha }}
+
 

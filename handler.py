@@ -66,7 +66,13 @@ def ensure_vllm_running() -> bool:
         "--diffusion-attention-backend", diff_attn
     ]
     print(f"[handler] Spawning vLLM: {' '.join(cmd)}", flush=True)
-    _vllm_process = subprocess.Popen(cmd)
+    log_path = Path("/tmp/vllm.log")
+    vllm_log_file = open(log_path, "w", buffering=1, encoding="utf-8")
+    _vllm_process = subprocess.Popen(
+        cmd,
+        stdout=vllm_log_file,
+        stderr=subprocess.STDOUT
+    )
 
     deadline = time.time() + 1800
     while time.time() < deadline:
@@ -78,9 +84,18 @@ def ensure_vllm_running() -> bool:
         except Exception:
             pass
         if _vllm_process and _vllm_process.poll() is not None:
-            raise RuntimeError(f"vLLM exited unexpectedly with code {_vllm_process.returncode}")
+            vllm_log_file.flush()
+            log_tail = ""
+            if log_path.is_file():
+                try:
+                    lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                    log_tail = "\n".join(lines[-40:])
+                except Exception:
+                    pass
+            raise RuntimeError(f"vLLM exited with code {_vllm_process.returncode}:\n{log_tail}")
         time.sleep(3)
     raise TimeoutError("vLLM failed to become ready within timeout")
+
 
 
 def process_job(job: dict, *, generator=vllm, object_storage=storage) -> dict:
