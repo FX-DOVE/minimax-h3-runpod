@@ -33,7 +33,7 @@ trap cleanup EXIT INT TERM
 case "${PREPARE_MODEL:-auto}" in
     auto)
         if ! "${APP_HOME}/scripts/prepare_models.sh" --validate-only "${MODEL_DIR}" >/dev/null 2>&1; then
-            [[ -n "${HF_TOKEN:-}" ]] || die "model is missing or incomplete and HF_TOKEN is not set"
+            log "Model not yet cached; downloading and preparing model..."
             "${APP_HOME}/scripts/prepare_models.sh"
         else
             "${APP_HOME}/scripts/prepare_models.sh" --validate-only "${MODEL_DIR}"

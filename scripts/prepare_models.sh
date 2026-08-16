@@ -55,9 +55,18 @@ if validate_model "${MODEL_DIR}"; then
     log "validated FL2VA model at ${MODEL_DIR}"
     exit 0
 fi
-(( VALIDATE_ONLY == 0 )) || die "FL2VA model is missing or incomplete at ${MODEL_DIR}"
-[[ -n "${HF_TOKEN:-}" ]] || die "HF_TOKEN is required to prepare a missing model"
-command -v hf >/dev/null 2>&1 || die "the Hugging Face 'hf' CLI is not installed"
+if [[ -n "${HF_TOKEN:-}" ]]; then
+    export HF_TOKEN="${HF_TOKEN}"
+fi
+
+if ! command -v hf >/dev/null 2>&1 && ! command -v huggingface-cli >/dev/null 2>&1; then
+    python -m pip install --no-cache-dir "huggingface_hub[cli]" || true
+fi
+
+HF_CMD="huggingface-cli"
+if command -v hf >/dev/null 2>&1; then
+    HF_CMD="hf"
+fi
 
 mkdir -p "${MODEL_ROOT}"
 if ! mkdir "${LOCK_DIR}" 2>/dev/null; then
@@ -78,9 +87,11 @@ rm -rf "${stage}"
 mkdir -p "${stage}"
 
 log "downloading only FL2VA files from ${MODEL_ID} into persistent storage"
-HF_TOKEN="${HF_TOKEN}" hf download "${MODEL_ID}" \
-    --include 'FL2VA/**' \
-    --local-dir "${stage}"
+if [[ -n "${HF_TOKEN:-}" ]]; then
+    "${HF_CMD}" download "${MODEL_ID}" --include 'FL2VA/**' --local-dir "${stage}" --token "${HF_TOKEN}"
+else
+    "${HF_CMD}" download "${MODEL_ID}" --include 'FL2VA/**' --local-dir "${stage}"
+fi
 
 candidate="${stage}/FL2VA"
 validate_model "${candidate}" || die "download completed but FL2VA validation failed"
