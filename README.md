@@ -37,7 +37,7 @@ src/vllm_client.py
       |
       | multipart POST /v1/videos/sync
       v
-vLLM-Omni (localhost:8000)
+vLLM-Omni (localhost:8091)
       |
       | FL2VA-only MiniMax H3 model on /runpod-volume
       v
@@ -58,7 +58,7 @@ At container startup, `entrypoint.sh`:
 4. Starts the Runpod handler only after vLLM reports ready.
 5. Terminates the worker if either vLLM or the handler exits.
 
-`/v1/videos/sync` is internal to the container. Clients call the Runpod queue endpoint, not port 8000.
+`/v1/videos/sync` is internal to the container. Clients call the Runpod queue endpoint, not port 8091.
 
 ## Repository layout
 
@@ -97,12 +97,12 @@ Use a **queue-based** Runpod endpoint. Every request has Runpod's outer `input` 
 
 Cross-field rules:
 
-- `t2va` rejects both frame URLs and requires an explicit non-`auto` aspect ratio.
-- `fl2va` requires at least one frame URL and requires `aspect_ratio: "auto"`; geometry is derived from the frame.
+- `t2va` rejects both frame URLs and requires an explicit non-`auto` aspect ratio. The public ratios map to H3 dimensions as follows: `21:9` → `1792x768`, `16:9` → `1344x768`, `4:3` → `1024x768`, `1:1` → `768x768`, `3:4` → `768x1024`, and `9:16` → `768x1344`. The worker sends these explicit width and height values to vLLM.
+- `fl2va` requires at least one frame URL and requires `aspect_ratio: "auto"`; geometry is derived from the frame, so width and height are omitted from the vLLM request.
 - Unknown fields are rejected.
 - Two FL2VA URLs are ordered as first frame, then last frame.
 
-Input image safeguards reject credentials in URLs, non-HTTP(S) schemes, private/non-global DNS results or peers, unsafe redirect targets, more than three redirects, unsupported content types, invalid image bytes, images over `MAX_IMAGE_BYTES`, and images over `MAX_IMAGE_PIXELS`. Redirects are not followed automatically; each target is revalidated.
+Input image safeguards reject credentials in URLs, non-HTTP(S) schemes, private/non-global DNS results or peers, unsafe redirect targets, more than three redirects, unsupported content types, invalid image bytes, images over `MAX_IMAGE_BYTES`, and images over `MAX_IMAGE_PIXELS`. Production fetches resolve each target, reject any non-public answer, connect to a validated IP while preserving the original HTTP Host and HTTPS TLS SNI, require the observed peer to match that IP, and repeat the process for every redirect.
 
 ### T2VA example
 
@@ -219,8 +219,8 @@ Use a read-only or narrowly scoped Hugging Face token where possible. Give the R
 | `PREPARE_MODEL` | `auto` | `auto`, `always`, or `never` |
 | `MODEL_PREPARE_LOCK_TIMEOUT` | `14400` | Seconds to wait for another model preparer |
 | `VLLM_HOST` | `127.0.0.1` | Internal vLLM bind host |
-| `VLLM_PORT` | `8000` | Internal vLLM port |
-| `VLLM_BASE_URL` | `http://127.0.0.1:8091` in Python config | Handler's vLLM URL; **set to `http://127.0.0.1:8000` for this image** |
+| `VLLM_PORT` | `8091` | Internal vLLM port |
+| `VLLM_BASE_URL` | `http://127.0.0.1:8091` | Handler's vLLM URL |
 | `VLLM_STARTUP_TIMEOUT` | `7200` | Model-server readiness timeout, seconds |
 | `VLLM_TIMEOUT_SECONDS` | `1800` | Handler-to-vLLM generation timeout, seconds |
 | `VLLM_OMNI_VIDEO_SYNC_TIMEOUT` | `1800` | vLLM synchronous video timeout, seconds |
@@ -235,7 +235,7 @@ Use a read-only or narrowly scoped Hugging Face token where possible. Give the R
 | `MAX_IMAGE_PIXELS` | `50000000` | Maximum decoded input image pixels |
 | `WORK_DIR` | `/tmp/minimax-h3-jobs` | Ephemeral per-job workspace parent |
 
-The Python default for `VLLM_BASE_URL` and the entrypoint's default port differ; explicitly setting `VLLM_BASE_URL=http://127.0.0.1:8000` is required unless the port configuration is intentionally changed.
+The Docker image, entrypoint, and Python client all use port `8091` by default. If you override `VLLM_PORT`, set `VLLM_BASE_URL` to the matching local URL.
 
 ## Exact local test and build commands
 
@@ -273,7 +273,7 @@ A complete local container run requires an NVIDIA GPU, NVIDIA Container Toolkit,
 
 ```bash
 docker run --rm --gpus all \
-  --env VLLM_BASE_URL=http://127.0.0.1:8000 \
+  --env VLLM_BASE_URL=http://127.0.0.1:8091 \
   --env PREPARE_MODEL=never \
   --env S3_ENDPOINT_URL \
   --env S3_BUCKET \
@@ -330,7 +330,7 @@ The preferred production sequence is a temporary preparation run with one worker
 MODEL_ROOT=/runpod-volume/models/MiniMax-H3
 MODEL_DIR=/runpod-volume/models/MiniMax-H3/FL2VA
 PREPARE_MODEL=always
-VLLM_BASE_URL=http://127.0.0.1:8000
+VLLM_BASE_URL=http://127.0.0.1:8091
 ```
 
 4. Start one worker and monitor logs. The script downloads only `FL2VA/**` from `MiniMaxAI/MiniMax-H3`.
@@ -374,7 +374,7 @@ Use these as a starting point, then tune from measured H200 results and cost lim
 | FlashBoot | Enable if available and validate that it materially improves this large-model workload |
 | Network volume | Attach the AP-JP-1 model volume |
 | CUDA compatibility | Allow the versions compatible with the pinned vLLM-Omni image; avoid needless narrowing that eliminates capacity |
-| Environment | Set `VLLM_BASE_URL=http://127.0.0.1:8000` and all required storage variables |
+| Environment | Set `VLLM_BASE_URL=http://127.0.0.1:8091` and all required storage variables |
 
 An active worker avoids scale-to-zero cold start but bills while idle. Keep maximum workers and Runpod spend controls conservative until the model is qualified. Asynchronous result metadata is retained for a limited period, while the R2 object persists according to bucket lifecycle policy.
 
@@ -406,10 +406,10 @@ Mitigations:
 Confirm this exact endpoint variable is present:
 
 ```text
-VLLM_BASE_URL=http://127.0.0.1:8000
+VLLM_BASE_URL=http://127.0.0.1:8091
 ```
 
-The entrypoint serves on port 8000, while the Python configuration's standalone default is 8091. Inspect `/tmp/vllm.log` through worker logs and confirm `/health` became ready.
+The entrypoint and Python client both default to port 8091. Inspect `/tmp/vllm.log` through worker logs and confirm `/health` became ready.
 
 ### Model is missing or incomplete
 

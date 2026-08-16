@@ -8,6 +8,17 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 AspectRatio = Literal["auto", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]
 Task = Literal["t2va", "fl2va"]
 
+# H3 requires dimensions divisible by 32. Landscape ratios keep a 768-pixel
+# short side; portrait ratios are their exact transposes.
+T2VA_DIMENSIONS: dict[AspectRatio, tuple[int, int]] = {
+    "21:9": (1792, 768),
+    "16:9": (1344, 768),
+    "4:3": (1024, 768),
+    "1:1": (768, 768),
+    "3:4": (768, 1024),
+    "9:16": (768, 1344),
+}
+
 
 class GenerationInput(BaseModel):
     """Stable public request contract; model-server knobs are deliberately bounded."""

@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx
 
 from .config import Settings
-from .schemas import GenerationInput
+from .schemas import GenerationInput, T2VA_DIMENSIONS
 
 
 class VLLMGenerationFailed(RuntimeError):
@@ -49,7 +49,9 @@ class VLLMClient:
             "extra_params": json.dumps(extra_params, separators=(",", ":")),
         }
         if request.task == "t2va":
-            data["aspect_ratio"] = request.aspect_ratio
+            width, height = T2VA_DIMENSIONS[request.aspect_ratio]
+            data["width"] = str(width)
+            data["height"] = str(height)
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
         client = self._client or httpx.Client(

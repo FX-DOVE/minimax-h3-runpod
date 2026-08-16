@@ -27,22 +27,43 @@ def multipart_text(request: httpx.Request) -> str:
     return request.content.decode("latin1")
 
 
-def test_t2va_maps_fields_without_files(settings, tmp_path):
+@pytest.mark.parametrize(
+    "aspect_ratio,dimensions",
+    [
+        ("21:9", (1792, 768)),
+        ("16:9", (1344, 768)),
+        ("4:3", (1024, 768)),
+        ("1:1", (768, 768)),
+        ("3:4", (768, 1024)),
+        ("9:16", (768, 1344)),
+    ],
+)
+def test_t2va_maps_every_aspect_ratio_to_h3_dimensions(
+    settings, tmp_path, aspect_ratio, dimensions
+):
     transport = CapturingTransport()
     with httpx.Client(transport=httpx.MockTransport(transport)) as client:
         output = VLLMClient(settings, client).generate(
-            GenerationInput(task="t2va", prompt="waves", aspect_ratio="21:9", seed=7),
+            GenerationInput(
+                task="t2va", prompt="waves", aspect_ratio=aspect_ratio, seed=7
+            ),
             tmp_path / "output.mp4",
         )
     body = multipart_text(transport.request)
     form = parse_qs(body)
     assert transport.request.url == "https://vllm.example.test/v1/videos/sync"
     assert form["prompt"] == ["waves"]
-    assert form["aspect_ratio"] == ["21:9"]
+    assert form["width"] == [str(dimensions[0])]
+    assert form["height"] == [str(dimensions[1])]
+    assert "aspect_ratio" not in form
+    assert dimensions[0] % 32 == dimensions[1] % 32 == 0
+    assert min(dimensions) == 768
     assert form["fps"] == ["24"]
-    assert 'filename=' not in body
+    assert "filename=" not in body
     assert json.loads(form["extra_params"][0]) == {
-        "task": "t2va", "duration": 8.7, "audio_flow_shift": 3.0
+        "task": "t2va",
+        "duration": 8.7,
+        "audio_flow_shift": 3.0,
     }
     assert output.read_bytes() == b"video"
 
@@ -75,6 +96,8 @@ def test_fl2va_multipart_frame_mapping(settings, tmp_path, first, last, field, i
     body = multipart_text(transport.request)
     assert body.count(f'name="{field}"') == sum((first, last))
     assert 'name="aspect_ratio"' not in body
+    assert 'name="width"' not in body
+    assert 'name="height"' not in body
     assert f'"frame_indices":{json.dumps(indices, separators=(",", ":"))}' in body
     if first:
         assert 'filename="first.png"' in body and "image/png" in body
