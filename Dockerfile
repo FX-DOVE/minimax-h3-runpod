@@ -1,4 +1,4 @@
-FROM vllm/vllm-omni:v0.26.0
+FROM vllm/vllm-openai:latest
 
 USER root
 
