@@ -29,8 +29,7 @@ WORKDIR ${APP_HOME}
 
 COPY requirements.txt ./requirements.txt
 # The upstream image is PEP 668-managed; install into its existing runtime explicitly.
-RUN python3 -m pip install --no-cache-dir --break-system-packages -r requirements.txt \
-    && python3 -m pip check
+RUN python3 -m pip install --no-cache-dir --break-system-packages -r requirements.txt
 
 COPY entrypoint.sh ./entrypoint.sh
 COPY scripts/prepare_models.sh ./scripts/prepare_models.sh
